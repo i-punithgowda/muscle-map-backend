@@ -113,11 +113,12 @@ ssh-keygen -t ed25519 -N '' -f musclemap_deploy -C github-actions-deploy
 
 | Secret | Value |
 |---|---|
-| `SSH_HOST` | the server's public (static) IP or hostname |
-| `SSH_USER` | `ubuntu` |
-| `SSH_PRIVATE_KEY` | the full contents of `musclemap_deploy` (the private key) |
+| `EC2_HOST` | the server's public (static) IP or hostname |
+| `EC2_USER` | `ubuntu` |
+| `EC2_SSH_KEY` | the full contents of `musclemap_deploy` (the private key) |
 | `SSH_KNOWN_HOSTS` | recommended: output of `ssh-keyscan <server-ip>`; pins the server's identity |
-| `SSH_PORT` | only if SSH isn't on port 22 |
+
+SSH is expected on port 22 (set in the workflows).
 
 - Optional repository **variables**: `APP_DIR` (default `/home/ubuntu/muscle-map`) and `WEB_ROOT` (default `/var/www/muscle-map`).
 - Delete the local `musclemap_deploy` files once they're saved in GitHub.

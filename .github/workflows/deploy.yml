@@ -2,11 +2,11 @@
 # Database migrations run automatically when the new container starts.
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
-#   SSH_HOST         server address (e.g. the Lightsail static IP)
-#   SSH_USER         e.g. ubuntu
-#   SSH_PRIVATE_KEY  private key whose public half is in ~/.ssh/authorized_keys on the server
+#   EC2_HOST         server address (e.g. the Lightsail static IP)
+#   EC2_USER         e.g. ubuntu
+#   EC2_SSH_KEY      private key whose public half is in ~/.ssh/authorized_keys on the server
 #   SSH_KNOWN_HOSTS  optional: output of `ssh-keyscan <host>` (pins the server's key)
-#   SSH_PORT         optional, default 22
+# SSH runs on port 22.
 # Repository variable (optional):
 #   APP_DIR   folder holding the clones, default /home/ubuntu/muscle-map
 
@@ -44,14 +44,14 @@ jobs:
     environment: production
     env:
       APP_DIR: ${{ vars.APP_DIR || '/home/ubuntu/muscle-map' }}
-      SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+      SSH_PORT: 22
     steps:
       - name: Set up SSH
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST: ${{ secrets.EC2_HOST }}
+          SSH_USER: ${{ secrets.EC2_USER }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
