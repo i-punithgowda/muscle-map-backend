@@ -8,7 +8,7 @@
 #   SSH_KNOWN_HOSTS  optional: output of `ssh-keyscan <host>` (pins the server's key)
 # SSH runs on port 22.
 # Repository variable (optional):
-#   APP_DIR   folder holding the clones, default /home/ubuntu/muscle-map
+#   APP_DIR   parent folder; the clone is $APP_DIR/backend/muscle-map-backend (default APP_DIR /home/ubuntu/muscle-map)
 
 name: Deploy backend
 
@@ -68,8 +68,8 @@ jobs:
         run: |
           ssh target "APP_DIR='$APP_DIR' SHA='$GITHUB_SHA' bash -s" <<'SCRIPT'
           set -euo pipefail
-          cd "$APP_DIR/backend"
-          test -f .env || { echo "Missing $APP_DIR/backend/.env (copy .env.production.example)"; exit 1; }
+          cd "$APP_DIR/backend/muscle-map-backend"
+          test -f .env || { echo "Missing $APP_DIR/backend/muscle-map-backend/.env (copy .env.production.example)"; exit 1; }
           git fetch --quiet origin main
           git reset --hard "$SHA"     # .env and the database (outside the repo) are untouched
           git log -1 --oneline
