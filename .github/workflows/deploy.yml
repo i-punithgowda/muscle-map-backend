@@ -1,0 +1,85 @@
+# Type-checks the API, then redeploys it on the server (docker compose) on every push to main.
+# Database migrations run automatically when the new container starts.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   SSH_HOST         server address (e.g. the Lightsail static IP)
+#   SSH_USER         e.g. ubuntu
+#   SSH_PRIVATE_KEY  private key whose public half is in ~/.ssh/authorized_keys on the server
+#   SSH_KNOWN_HOSTS  optional: output of `ssh-keyscan <host>` (pins the server's key)
+#   SSH_PORT         optional, default 22
+# Repository variable (optional):
+#   APP_DIR   folder holding the clones, default /home/ubuntu/muscle-map
+
+name: Deploy backend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Docker image builds
+        run: docker build -t muscle-map-api:ci .
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      APP_DIR: ${{ vars.APP_DIR || '/home/ubuntu/muscle-map' }}
+      SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+    steps:
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" > ~/.ssh/known_hosts
+          fi
+          printf 'Host target\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n' \
+            "$SSH_HOST" "$SSH_USER" "$SSH_PORT" > ~/.ssh/config
+
+      - name: Pull and restart
+        run: |
+          ssh target "APP_DIR='$APP_DIR' SHA='$GITHUB_SHA' bash -s" <<'SCRIPT'
+          set -euo pipefail
+          cd "$APP_DIR/backend"
+          test -f .env || { echo "Missing $APP_DIR/backend/.env (copy .env.production.example)"; exit 1; }
+          git fetch --quiet origin main
+          git reset --hard "$SHA"     # .env and the database (outside the repo) are untouched
+          git log -1 --oneline
+          docker compose up -d --build --remove-orphans
+
+          # Wait for the new API container to report healthy (it migrates first).
+          for i in $(seq 1 45); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q api)" 2>/dev/null || echo starting)
+            if [ "$status" = healthy ]; then echo "API is healthy"; docker image prune -f >/dev/null; exit 0; fi
+            sleep 2
+          done
+          echo "API did not become healthy:"; docker compose logs --tail 80 api; exit 1
+          SCRIPT

@@ -1,0 +1,49 @@
+# MuscleMap backend: the API and its PostgreSQL database.
+#
+#   cp .env.production.example .env   # then fill it in
+#   docker compose up -d --build
+#
+# The database files live on the host (DB_DATA_DIR, default ../data/postgres, i.e.
+# ~/muscle-map/data/postgres on the server), outside this repo, so rebuilding or
+# removing the containers never touches your data.
+
+name: muscle-map
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-musclemap}
+      POSTGRES_USER: ${POSTGRES_USER:-musclemap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ${DB_DATA_DIR:-../data/postgres}:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Not published: only the API (on the compose network) can reach it.
+    # For a one-off psql session: docker compose exec db psql -U musclemap musclemap
+
+  api:
+    build: .
+    image: muscle-map-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-musclemap}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-musclemap}
+      HOST: 0.0.0.0
+      PORT: 4000
+      # Requests come from the host's nginx through Docker's network.
+      TRUST_PROXY: loopback,uniquelocal
+    # Only the host (its nginx) can reach the API; nothing is exposed to the internet directly.
+    ports:
+      - '127.0.0.1:${API_PORT:-4000}:4000'
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
